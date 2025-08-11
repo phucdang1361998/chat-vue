@@ -1,38 +1,73 @@
 <template>
-  <div class="chat-container">
-    <!-- Nhập thông tin -->
-    <div v-if="!chatStarted" class="user-setup">
-      <h2>🔐 Bắt đầu cuộc trò chuyện</h2>
-      <input v-model="inputSenderId" placeholder="Tên bạn" />
-      <input v-model="inputRecipientId" placeholder="Người nhận" />
-      <button @click="startChat">Bắt đầu</button>
+  <div class="flex h-screen w-full bg-gray-100 font-sans">
+    <!-- Sidebar -->
+    <div v-if="chatStarted" class="w-1/4 bg-white border-r border-gray-300 p-4">
+      <h2 class="text-xl font-bold text-blue-600 mb-4">🧑‍🤝‍🧑 Danh sách bạn bè</h2>
+      <div class="flex flex-col gap-2">
+          <div class="text-gray-700" v-for="(user,index) in listUser" :key="index">
+            <div class="flex gap-2 items-center">
+              <div class="w-3 h-3 bg-green-500 rounded-4xl"></div>
+              <button @click="fetchMessages(user)" class="cursor-pointer font-bold">{{ user }}</button>
+            </div>
+          </div>
+          <div>
+            Thêm người nhắn
+          </div>
+      </div>
     </div>
 
-    <!-- Giao diện chat -->
-    <div v-else class="chat-box">
-      <div class="chat-header">
-        <h3>💬 {{ senderId }} ↔ {{ recipientId }}</h3>
+    <!-- Start Chat Form -->
+    <div v-if="!chatStarted" class="m-auto w-full max-w-md p-8 bg-white shadow-lg rounded-xl flex flex-col items-center space-y-4">
+      <h2 class="text-2xl font-bold text-blue-600">🔐 Service Chat</h2>
+      <input v-model="inputSenderId" placeholder="Nhập tên bạn" class="border-2 p-2 border-gray-300" />
+      <!-- <input v-model="inputRecipientId" placeholder="Người nhận" class="input-field" /> -->
+      <button @click="startChat" class="w-full bg-blue-600 text-white py-2 rounded-md font-semibold hover:bg-blue-700 transition">
+        Bắt đầu
+      </button>
+    </div>
+
+    <!-- Chat Box -->
+    <div v-else class="flex flex-col flex-1 h-screen">
+      <!-- Header -->
+      <div class="bg-blue-600 text-white py-4 px-6 text-lg font-semibold">
+        💬 {{ senderId }} ↔ {{ recipientId }}
       </div>
 
-      <div class="messages" ref="messageContainer">
+      <!-- Messages -->
+      <div ref="messageContainer" class="flex flex-col flex-1 overflow-y-auto p-4 space-y-2 bg-gray-200">
         <div
           v-for="msg in messages"
           :key="msg.id"
-          :class="['message', msg.sender === senderId ? 'sent' : 'received']"
+          :class="[
+            'max-w-xs p-2 rounded-lg',
+            msg.sender === senderId ? 'bg-blue-500 text-white justify-end self-end' : 'bg-white text-gray-800 justify-start self-start',
+          ]"
+          class="whitespace-pre-line"
         >
-          <div class="bubble">
-            {{ msg.content }}
-          </div>
+          {{ msg.content }}
         </div>
       </div>
 
-      <form @submit.prevent="sendMessage" class="input-area">
-        <input v-model="newMessage" placeholder="Nhập tin nhắn..." />
-        <button type="submit">📨</button>
-      </form>
+      <!-- Message Input -->
+      <div class="bg-white border-t border-gray-300 p-4">
+        <form @submit.prevent="sendMessage" class="flex gap-2">
+          <input
+            v-model="newMessage"
+            placeholder="Nhập tin nhắn..."
+            class="flex-1 border border-gray-300 rounded-md px-4 py-2 focus:outline-none focus:ring focus:border-blue-400"
+          />
+          <button
+            type="submit"
+            class="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 transition"
+          >
+            Gửi
+          </button>
+        </form>
+      </div>
     </div>
   </div>
 </template>
+
 
 <script setup>
 import { ref, onMounted, computed, nextTick } from 'vue'
@@ -45,6 +80,7 @@ const senderId = ref('')
 const recipientId = ref('')
 const newMessage = ref('')
 const allMessages = ref([])
+const listUser = ref([])
 const chatStarted = ref(false)
 const messageContainer = ref(null)
 
@@ -62,10 +98,21 @@ const scrollToBottom = () => {
   })
 }
 
-const fetchMessages = async () => {
-  const param = `?senderId=${senderId.value}&recipientId=${recipientId.value}`
+const fetchMessages = async (user) => {
+  recipientId.value = user
+  const param = `?senderId=${senderId.value}&recipientId=${user}`
   const res = await axios.get('http://localhost:3000/messages' + param)
   allMessages.value = res.data
+  scrollToBottom()
+}
+
+const getListUser = async () => {
+  const res = await axios.get(`http://localhost:3000/messages/conversations/${senderId.value}`,{
+      headers: {
+        Authorization: `Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiIiLCJpYXQiOjE3NTQ4OTgwMDAsImV4cCI6MTc1NDk4NDQwMCwibmFtZSI6InBodWMgZGFuZyIsInVzZXJuYW1lIjoiaXRwZGEiLCJqdGkiOjI0MDB9.vhbXNNJhfq6doTWJFhW19j2HoeldUGEC1QROZm-sSo8`
+      }
+  })
+  listUser.value = res.data
   scrollToBottom()
 }
 
@@ -73,7 +120,7 @@ const startChat = () => {
   senderId.value = inputSenderId.value.trim()
   recipientId.value = inputRecipientId.value.trim()
 
-  if (!senderId.value || !recipientId.value) {
+  if (!senderId.value) {
     alert('Vui lòng điền đầy đủ thông tin!')
     return
   }
@@ -85,21 +132,22 @@ const startChat = () => {
     transports: ['websocket'],
   })
 
-  const handleMessage = (msg) => {
-    const isRelevant =
-      (msg.sender === senderId.value && msg.recipient === recipientId.value) ||
-      (msg.sender === recipientId.value && msg.recipient === senderId.value)
+  // const handleMessage = (msg) => {
+  //   const isRelevant =
+  //     (msg.sender === senderId.value && msg.recipient === recipientId.value) ||
+  //     (msg.sender === recipientId.value && msg.recipient === senderId.value)
 
-    if (isRelevant) {
-      allMessages.value.push(msg)
-      scrollToBottom()
-    }
-  }
+  //   if (isRelevant) {
+  //     allMessages.value.push(msg)
+  //     scrollToBottom()
+  //   }
+  // }
 
-  socket.on('message_received', handleMessage)
-  socket.on('newMessage', handleMessage)
+  // socket.on('message_received', handleMessage)
+  // socket.on('newMessage', handleMessage)
 
-  fetchMessages()
+  // fetchMessages()
+  getListUser()
   chatStarted.value = true
 }
 
@@ -115,133 +163,3 @@ const sendMessage = () => {
   socket.emit('sendMessage', msg)
 }
 </script>
-
-<style scoped>
-.chat-container {
-  max-width: 600px;
-  margin: 2rem auto;
-  padding: 1rem;
-  font-family: 'Segoe UI', sans-serif;
-  background: #f4f6f8;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-.user-setup {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  background: #fff;
-  padding: 2rem;
-  border-radius: 10px;
-  box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.05);
-}
-
-.user-setup h2 {
-  margin-bottom: 1rem;
-  color: #111827;
-}
-
-.user-setup input {
-  height: 20px;
-  padding: 5px;
-  background-color: #e5e7eb;
-  color: black;
-}
-
-.user-setup button {
-    background: #3b82f6;
-}
-
-.chat-box {
-  display: flex;
-  flex-direction: column;
-  height: 80vh;
-  background: #fff;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.chat-header {
-  padding: 1rem;
-  background: #3b82f6;
-  color: #fff;
-  text-align: center;
-  font-weight: bold;
-}
-
-.messages {
-  flex: 1;
-  padding: 1rem;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  background: #f9fafb;
-  scrollbar-width: none;
-}
-
-.message {
-  display: flex;
-  max-width: 70%;
-}
-
-.message.sent {
-  align-self: flex-end;
-  justify-content: flex-end;
-}
-
-.message.received {
-  align-self: flex-start;
-  justify-content: flex-start;
-}
-
-.bubble {
-  padding: 0.6rem 1rem;
-  border-radius: 18px;
-  background-color: #e5e7eb;
-  color: #111827;
-  word-break: break-word;
-  line-height: 1.4;
-  font-size: 0.95rem;
-}
-
-.message.sent .bubble {
-  background-color: #3b82f6;
-  color: #fff;
-}
-
-.input-area {
-  display: flex;
-  border-top: 1px solid #e5e7eb;
-  padding: 0.75rem 1rem;
-  background: #fff;
-}
-
-.input-area input {
-  flex: 1;
-  border: none;
-  outline: none;
-  padding: 0.6rem 1rem;
-  border-radius: 20px;
-  background: #f1f5f9;
-  font-size: 1rem;
-  color: black;
-}
-
-.input-area button {
-  background: #3b82f6;
-  color: #fff;
-  border: none;
-  padding: 0.6rem 1rem;
-  margin-left: 0.5rem;
-  border-radius: 20px;
-  font-size: 1.1rem;
-  cursor: pointer;
-  transition: background 0.2s ease;
-}
-
-.input-area button:hover {
-  background: #2563eb;
-}
-</style>
